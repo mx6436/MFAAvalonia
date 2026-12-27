@@ -2634,7 +2634,15 @@ public class MaaProcessor
             case MaaControllerTypes.Custom:
                 return PiNativeController.Custom(definition?.Custom, AppPaths.DataRoot);
             case MaaControllerTypes.Linux:
-                return PiNativeController.Linux(definition?.Linux ?? new(), (ViewModel?.CurrentDevice as WlRootsSocketInfo)?.SocketPath);
+                if (logConfig)
+                {
+                    LoggerHelper.Info("当前控制器类型：Linux");
+                    LoggerHelper.Info($"截图方式：{definition?.Linux?.ScreenCap ?? "Wlr"}，输入方式：{definition?.Linux?.Input ?? "Wlr"}");
+                    LoggerHelper.Info($"Wayland Socket：{Config.Linux.SocketPath}");
+                    LoggerHelper.Info($"gamescope 实例：{Config.Linux.GamescopeDisplayNo}，PipeWire 节点：{Config.Linux.PipeWireNodeId}，EIS Socket：{Config.Linux.EisSocketPath}");
+                    LoggerHelper.Info($"使用 Win32 VK 键码：{definition?.Linux?.UseWin32VkCode ?? false}");
+                }
+                return PiNativeController.Linux(definition?.Linux ?? new(), Config.Linux);
             case MaaControllerTypes.IOS:
                 return PiNativeController.IOS(definition?.IOS ?? new(), ViewModel?.CurrentDevice as IOSDeviceInfo);
             default:

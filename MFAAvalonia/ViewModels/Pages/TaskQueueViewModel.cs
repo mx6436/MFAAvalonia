@@ -149,6 +149,7 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
             DesktopWindowInfo win => $"{win.Name} (0x{win.Handle.ToInt64():X})",
             MacOSWindowInfo macOS => $"{macOS.Name} ({macOS.WindowId})",
             WlRootsSocketInfo wlRoots => wlRoots.SocketPath,
+            GamescopeInstanceInfo gamescope => $"{gamescope} (node {gamescope.PipeWireNodeId}, eis={(string.IsNullOrWhiteSpace(gamescope.EisSocketPath) ? "<none>" : gamescope.EisSocketPath)})",
             null => "<none>",
             _ => CurrentDevice.ToString() ?? "<unknown>"
         };
@@ -1530,7 +1531,7 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
     }
 
     private static bool IsSelectableDevice(object? value) =>
-        value is AdbDeviceInfo or DesktopWindowInfo or MacOSWindowInfo or WlRootsSocketInfo or IOSDeviceInfo;
+        value is AdbDeviceInfo or DesktopWindowInfo or MacOSWindowInfo or WlRootsSocketInfo or GamescopeInstanceInfo or IOSDeviceInfo;
 
     private static EmptyDevicePlaceholder CreateEmptyDevicePlaceholder(MaaControllerTypes controllerType) =>
         controllerType == MaaControllerTypes.Adb
@@ -1656,6 +1657,13 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
             // Keep the saved class/title matching rules, but never let a stale
             // HWND reach MaaWin32Controller when discovery found no window.
             Processor.Config.DesktopWindow.HWnd = IntPtr.Zero;
+        }
+        else if (resolvedControllerType == MaaControllerTypes.Linux)
+        {
+            Processor.Config.Linux.SocketPath = string.Empty;
+            Processor.Config.Linux.GamescopeDisplayNo = -1;
+            Processor.Config.Linux.PipeWireNodeId = 0;
+            Processor.Config.Linux.EisSocketPath = string.Empty;
         }
 
         var placeholder = CreateEmptyDevicePlaceholder(resolvedControllerType);
@@ -1811,13 +1819,26 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
         }
         else if (value is WlRootsSocketInfo socket && CurrentController is MaaControllerTypes.WlRoots or MaaControllerTypes.Linux)
         {
-            var isSameSocket = string.Equals(
-                Processor.Config.WlRoots.SocketPath,
-                socket.SocketPath,
-                StringComparison.Ordinal);
+            var isSameSocket = CurrentController == MaaControllerTypes.Linux
+                ? string.Equals(Processor.Config.Linux.SocketPath, socket.SocketPath, StringComparison.Ordinal)
+                : string.Equals(Processor.Config.WlRoots.SocketPath, socket.SocketPath, StringComparison.Ordinal);
             Processor.Config.WlRoots.SocketPath = socket.SocketPath;
+            if (CurrentController == MaaControllerTypes.Linux)
+                Processor.Config.Linux.SocketPath = socket.SocketPath;
             Processor.InstanceConfiguration.SetValue(SocketConfigKey, socket.SocketPath);
             if (!Processor.IsConnecting && !isSameSocket)
+                ResetTaskerInBackground();
+        }
+        else if (value is GamescopeInstanceInfo gamescope && CurrentController == MaaControllerTypes.Linux)
+        {
+            var isSameInstance = Processor.Config.Linux.GamescopeDisplayNo == (int)gamescope.DisplayNo
+                && Processor.Config.Linux.PipeWireNodeId == gamescope.PipeWireNodeId
+                && string.Equals(Processor.Config.Linux.EisSocketPath, gamescope.EisSocketPath, StringComparison.Ordinal);
+            Processor.Config.Linux.GamescopeDisplayNo = (int)gamescope.DisplayNo;
+            Processor.Config.Linux.PipeWireNodeId = gamescope.PipeWireNodeId;
+            Processor.Config.Linux.EisSocketPath = gamescope.EisSocketPath;
+            Processor.InstanceConfiguration.SetValue(ConfigurationKeys.LinuxGamescopeDisplayNo, (int)gamescope.DisplayNo);
+            if (!Processor.IsConnecting && !isSameInstance)
                 ResetTaskerInBackground();
         }
     }
@@ -2060,10 +2081,20 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
                 || window.Handle == IntPtr.Zero,
             MaaControllerTypes.MacOS => CurrentDevice is not MacOSWindowInfo macOSWindow
                 || macOSWindow.WindowId == 0,
-            MaaControllerTypes.WlRoots or MaaControllerTypes.Linux => CurrentDevice is not WlRootsSocketInfo socket
+            MaaControllerTypes.WlRoots => CurrentDevice is not WlRootsSocketInfo socket
                 || string.IsNullOrWhiteSpace(socket.SocketPath),
+            MaaControllerTypes.Linux => !IsCurrentLinuxDeviceValid(SelectedController?.Linux),
             _ => CurrentDevice == null,
         };
+    }
+
+    private bool IsCurrentLinuxDeviceValid(MaaInterface.MaaResourceControllerLinux? linux)
+    {
+        if (linux?.UsesGamescope == true)
+            return CurrentDevice is GamescopeInstanceInfo gamescope
+                && (!linux.UsesPipeWire || gamescope.PipeWireNodeId != 0)
+                && (!linux.UsesLibei || !string.IsNullOrWhiteSpace(gamescope.EisSocketPath));
+        return CurrentDevice is WlRootsSocketInfo socket && !string.IsNullOrWhiteSpace(socket.SocketPath);
     }
 
     /// <summary>
@@ -2287,7 +2318,10 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
         {
             MaaControllerTypes.Adb => DetectAdbDevices(strictLaunchTarget, token),
             MaaControllerTypes.MacOS => DetectMacOsWindows(controllerType),
-            MaaControllerTypes.WlRoots or MaaControllerTypes.Linux => DetectWlRootsSockets(),
+            MaaControllerTypes.WlRoots => DetectWlRootsSockets(),
+            MaaControllerTypes.Linux => SelectedController?.Linux?.UsesGamescope == true
+                ? DetectGamescopeInstances()
+                : DetectWlRootsSockets(),
             MaaControllerTypes.IOS => DetectIOSDevices(),
             _ => DetectDesktopWindows(controllerType)
         };
@@ -2491,6 +2525,21 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
 
     private string SocketConfigKey => SelectedController?.Linux?.ScreenCap == "Weston"
         ? "linux.weston_socket_path" : ConfigurationKeys.WlRootsSocketPath;
+
+    private (ObservableCollection<object> devices, int index) DetectGamescopeInstances()
+    {
+        var options = SelectedController?.Linux;
+        var instances = PiNativeController.FindGamescope()
+            .Where(instance => options?.UsesPipeWire != true || instance.PipeWireNodeId != 0)
+            .Where(instance => options?.UsesLibei != true || !string.IsNullOrWhiteSpace(instance.EisSocketPath))
+            .OrderBy(instance => instance.DisplayNo)
+            .ToList();
+        var savedDisplayNo = Processor.InstanceConfiguration.GetValue(ConfigurationKeys.LinuxGamescopeDisplayNo, -1);
+        var index = savedDisplayNo >= 0
+            ? instances.FindIndex(instance => instance.DisplayNo == (uint)savedDisplayNo)
+            : -1;
+        return (new ObservableCollection<object>(instances.Cast<object>()), index >= 0 ? index : 0);
+    }
 
     private (ObservableCollection<object> devices, int index) DetectWlRootsSockets()
     {

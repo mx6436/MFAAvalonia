@@ -94,6 +94,7 @@ public static class ConfigurationKeys
     public const string DesktopWindowName = "DesktopWindowName";
     public const string PlayCoverConfig = "PlayCoverConfig";
     public const string WlRootsSocketPath = "WlRootsSocketPath";
+    public const string LinuxGamescopeDisplayNo = "linux.gamescope_display_no";
     public const string CurrentController = "CurrentController";
     public const string CurrentControllerName = "CurrentControllerName";
     public const string AndroidRunMode = "AndroidRunMode";
@@ -266,6 +267,7 @@ public static class ConfigurationKeys
         DesktopWindowName,
         PlayCoverConfig,
         WlRootsSocketPath,
+        LinuxGamescopeDisplayNo,
         CurrentController,
         CurrentControllerName,
         Resource,

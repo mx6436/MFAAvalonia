@@ -42,8 +42,33 @@ internal sealed class PiNativeController : MaaController
         return new PiNativeController(MaaCustomControllerCreateFromLibrary(path, custom.Config?.ToString(Formatting.None) ?? "{}"));
     }
 
-    internal static MaaController Linux(MaaInterface.MaaResourceControllerLinux options, string? socket)
-        => new PiNativeController(MaaLinuxControllerCreate(options.CreateConfig(socket).ToString(Formatting.None)));
+    internal static MaaController Linux(MaaInterface.MaaResourceControllerLinux options, LinuxCoreConfig target)
+        => new PiNativeController(MaaLinuxControllerCreate(
+            options.CreateConfig(target.SocketPath, target.PipeWireNodeId, target.EisSocketPath).ToString(Formatting.None)));
+
+    internal static List<GamescopeInstanceInfo> FindGamescope()
+    {
+        var list = MaaToolkitGamescopeInstanceListCreate();
+        if (list == 0) throw new InvalidOperationException("无法创建 gamescope 实例列表。");
+        try
+        {
+            if (MaaToolkitGamescopeInstanceFindAll(list) == 0)
+                throw new InvalidOperationException("gamescope 实例枚举失败。");
+            var instances = new List<GamescopeInstanceInfo>();
+            var count = MaaToolkitGamescopeInstanceListSize(list);
+            for (ulong i = 0; i < count; ++i)
+            {
+                var instance = MaaToolkitGamescopeInstanceListAt(list, i);
+                if (instance == 0) continue;
+                instances.Add(new GamescopeInstanceInfo(
+                    MaaToolkitGamescopeInstanceGetDisplayNo(instance),
+                    MaaToolkitGamescopeInstanceGetPipeWireNodeId(instance),
+                    Marshal.PtrToStringUTF8(MaaToolkitGamescopeInstanceGetEisSocketPath(instance)) ?? ""));
+            }
+            return instances;
+        }
+        finally { MaaToolkitGamescopeInstanceListDestroy(list); }
+    }
 
     internal static MaaController IOS(MaaInterface.MaaResourceControllerIOS options, IOSDeviceInfo? selected)
     {
@@ -90,4 +115,12 @@ internal sealed class PiNativeController : MaaController
     [DllImport("MaaToolkit")] private static extern nint MaaToolkitIOSDeviceListAt(nint list, ulong index);
     [DllImport("MaaToolkit")] private static extern nint MaaToolkitIOSDeviceGetUdid(nint device);
     [DllImport("MaaToolkit")] private static extern nint MaaToolkitIOSDeviceGetName(nint device);
+    [DllImport("MaaToolkit")] private static extern nint MaaToolkitGamescopeInstanceListCreate();
+    [DllImport("MaaToolkit")] private static extern void MaaToolkitGamescopeInstanceListDestroy(nint list);
+    [DllImport("MaaToolkit")] private static extern byte MaaToolkitGamescopeInstanceFindAll(nint buffer);
+    [DllImport("MaaToolkit")] private static extern ulong MaaToolkitGamescopeInstanceListSize(nint list);
+    [DllImport("MaaToolkit")] private static extern nint MaaToolkitGamescopeInstanceListAt(nint list, ulong index);
+    [DllImport("MaaToolkit")] private static extern uint MaaToolkitGamescopeInstanceGetDisplayNo(nint instance);
+    [DllImport("MaaToolkit")] private static extern uint MaaToolkitGamescopeInstanceGetPipeWireNodeId(nint instance);
+    [DllImport("MaaToolkit")] private static extern nint MaaToolkitGamescopeInstanceGetEisSocketPath(nint instance);
 }

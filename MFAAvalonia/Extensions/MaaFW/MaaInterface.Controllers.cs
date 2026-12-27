@@ -69,26 +69,64 @@ public partial class MaaInterface
         [JsonProperty("use_win32_vk_code")] public bool UseWin32VkCode { get; set; }
         [JsonProperty("pipewire_source")] public string? PipeWireSource { get; set; }
 
-        internal JObject CreateConfig(string? selectedSocket)
+        [JsonIgnore] internal bool UsesPipeWire => ScreenCap == "PipeWire";
+        [JsonIgnore] internal bool UsesLibei => Input == "Libei";
+        [JsonIgnore] internal bool UsesPipeWirePortal => UsesPipeWire
+            && string.Equals(PipeWireSource, "Portal", StringComparison.OrdinalIgnoreCase);
+        [JsonIgnore] internal bool UsesGamescope => (UsesPipeWire && !UsesPipeWirePortal) || UsesLibei;
+
+        [JsonIgnore] internal bool RequiresTarget => UsesGamescope || ScreenCap == "Weston"
+            || (NeedsWaylandSocket && string.IsNullOrWhiteSpace(WlrSocketPath));
+
+        internal bool NeedsWaylandSocket => ScreenCap is null or "Wlr" or "ExtImage" || Input is null or "Wlr";
+
+        internal JObject CreateConfig(string? selectedSocket, uint gamescopeNodeId = 0, string? eisSocketPath = null)
         {
             var capture = ScreenCap switch
             {
-                null or "Wlr" => 1, "ExtImage" => 2, "Weston" => 8,
+                null or "Wlr" => 1, "ExtImage" => 2, "PipeWire" => 4, "Weston" => 8,
                 _ => throw new NotSupportedException($"linux.screencap: {ScreenCap}")
             };
             var input = Input switch
             {
-                null or "Wlr" => 1, "UInput" => 2, "None" => 0,
+                null or "Wlr" => 1, "UInput" => 2, "Libei" => 4, "None" => 0,
                 _ => throw new NotSupportedException($"linux.input: {Input}")
             };
-            var socket = capture == 8 ? selectedSocket : WlrSocketPath ?? selectedSocket;
-            if (string.IsNullOrWhiteSpace(socket)) throw new InvalidDataException("未选择 Wayland socket。");
-            return new JObject
+            var config = new JObject
             {
-                ["screencap_method"] = capture, ["input_method"] = input,
-                ["use_win32_vk_code"] = UseWin32VkCode,
-                [capture == 8 ? "weston_socket_path" : "wlr_socket_path"] = socket
+                ["screencap_method"] = capture,
+                ["input_method"] = input,
+                ["use_win32_vk_code"] = UseWin32VkCode
             };
+            if (capture == 4)
+            {
+                if (UsesPipeWirePortal || (!string.IsNullOrEmpty(PipeWireSource)
+                    && !string.Equals(PipeWireSource, "Gamescope", StringComparison.OrdinalIgnoreCase)))
+                    throw new NotSupportedException($"linux.pipewire_source: {PipeWireSource}");
+                if (gamescopeNodeId == 0)
+                    throw new InvalidDataException("未选择 gamescope 实例，或其没有可用的 PipeWire 节点。");
+                config["pw_node_id"] = gamescopeNodeId;
+            }
+            else if (capture == 8)
+            {
+                if (string.IsNullOrWhiteSpace(selectedSocket))
+                    throw new InvalidDataException("未选择 Weston Wayland socket。");
+                config["weston_socket_path"] = selectedSocket;
+            }
+            if (capture is 1 or 2 || (input == 1 && capture != 8))
+            {
+                var socket = WlrSocketPath ?? selectedSocket;
+                if (string.IsNullOrWhiteSpace(socket))
+                    throw new InvalidDataException("未选择 Wayland socket。");
+                config["wlr_socket_path"] = socket;
+            }
+            if (input == 4)
+            {
+                if (string.IsNullOrWhiteSpace(eisSocketPath))
+                    throw new InvalidDataException("未选择 gamescope 实例，或其没有可用的 EIS socket。");
+                config["eis_socket_path"] = eisSocketPath;
+            }
+            return config;
         }
     }
 
@@ -98,7 +136,7 @@ public partial class MaaInterface
         [JsonIgnore] public bool RequiresTarget => !DeferredBinding && ControllerType is not
             (MaaControllerTypes.None or MaaControllerTypes.PlayCover or MaaControllerTypes.Custom or MaaControllerTypes.Win32ChildSession)
             && !(ControllerType == MaaControllerTypes.IOS && !string.IsNullOrWhiteSpace(IOS?.Udid))
-            && !(ControllerType == MaaControllerTypes.Linux && Linux?.ScreenCap != "Weston" && !string.IsNullOrWhiteSpace(Linux?.WlrSocketPath));
+            && !(ControllerType == MaaControllerTypes.Linux && Linux?.RequiresTarget != true);
 
         internal bool SupportsHost(string host)
         {
@@ -111,8 +149,8 @@ public partial class MaaInterface
                 MaaControllerTypes.PlayCover => host == "macos",
                 MaaControllerTypes.MacOS => host == "macos" && MacOS?.Input?.ToString() is not ("Gesture" or "4"),
                 MaaControllerTypes.WlRoots => host == "linux",
-                // TODO(binding): PipeWire requires Gamescope/Portal session ownership and Libei discovery.
-                MaaControllerTypes.Linux => host == "linux" && Linux?.ScreenCap != "PipeWire" && Linux?.Input != "Libei",
+                // TODO(binding): Portal monitor capture requires ScreenCast authorization and FD ownership.
+                MaaControllerTypes.Linux => host == "linux" && Linux?.UsesPipeWirePortal != true,
                 MaaControllerTypes.IOS => host is "windows" or "macos" or "linux",
                 MaaControllerTypes.Custom => (Platforms == null || (Platforms.Contains(host)
                     && Platforms.Distinct(StringComparer.Ordinal).Count() == Platforms.Count
