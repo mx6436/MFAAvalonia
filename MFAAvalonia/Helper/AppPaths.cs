@@ -1,31 +1,25 @@
 using System;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 
 namespace MFAAvalonia.Helper;
 
 public static class AppPaths
 {
+    private const string DefaultProjectName = "MFAAvalonia";
+
     private static bool _initialized;
-    private static string _configDirectory = string.Empty;
-    private static string _logsDirectory = string.Empty;
-    private static string _tempDirectory = string.Empty;
 
     public static string InstallRoot => AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     public static string DataRoot { get; private set; } = InstallRoot;
     public static string UserDataRoot { get; private set; } = InstallRoot;
-    public static string ConfigDirectory => string.IsNullOrWhiteSpace(_configDirectory)
-        ? Path.Combine(UserDataRoot, "config")
-        : _configDirectory;
+    public static string ConfigDirectory => Path.Combine(UserDataRoot, "config");
     public static string InstancesDirectory => Path.Combine(ConfigDirectory, "instances");
     public static string ResourceDirectory => Path.Combine(DataRoot, "resource");
     public static string AgentDirectory => Path.Combine(DataRoot, "agent");
-    public static string LogsDirectory => string.IsNullOrWhiteSpace(_logsDirectory)
-        ? Path.Combine(UserDataRoot, "logs")
-        : _logsDirectory;
-    public static string TempDirectory => string.IsNullOrWhiteSpace(_tempDirectory)
-        ? Path.Combine(UserDataRoot, "temp")
-        : _tempDirectory;
+    public static string LogsDirectory => Path.Combine(UserDataRoot, "logs");
+    public static string TempDirectory => Path.Combine(UserDataRoot, "temp");
     public static string TempResourceDirectory => Path.Combine(TempDirectory, "temp_res");
     public static string TempResourceUpdateDirectory => Path.Combine(TempDirectory, "temp_resource_update");
     public static string TempMfaDirectory => Path.Combine(TempDirectory, "temp_mfa");
@@ -47,10 +41,7 @@ public static class AppPaths
             return;
 
         DataRoot = InstallRoot;
-        UserDataRoot = InstallRoot;
-        _configDirectory = ResolveConfigDirectory();
-        _logsDirectory = ResolveLogsDirectory();
-        _tempDirectory = ResolveTempDirectory();
+        UserDataRoot = ResolveUserDataRoot();
 
         Directory.CreateDirectory(ConfigDirectory);
         Directory.CreateDirectory(InstancesDirectory);
@@ -65,48 +56,100 @@ public static class AppPaths
         _initialized = true;
     }
 
-    private static string ResolveConfigDirectory()
+    private static string ResolveUserDataRoot()
     {
-        var config = Path.Combine(UserDataRoot, "config");
-        if (CanUseDirectory(config))
-            return config;
+        if (!OperatingSystem.IsLinux())
+            return InstallRoot;
 
-        return config;
+        var dataHome = GetLinuxDataHome();
+        if (dataHome == null)
+            return FallbackUserDataRoot("无法获取有效的 HOME 环境变量");
+
+        var interfacePath = GetInterfacePath();
+        if (interfacePath == null)
+            return Path.Combine(dataHome, DefaultProjectName);
+
+        var projectName = ReadProjectName(interfacePath, out var error);
+        if (projectName == null)
+            return FallbackUserDataRoot(error!);
+        if (!IsValidProjectName(projectName))
+            return FallbackUserDataRoot($"{Path.GetFileName(interfacePath)} 的项目名不是有效的目录名");
+
+        return Path.Combine(dataHome, projectName);
     }
 
-    private static string ResolveLogsDirectory()
+    private static string FallbackUserDataRoot(string reason)
     {
-        var logs = Path.Combine(UserDataRoot, "logs");
-        if (CanUseDirectory(logs))
-            return logs;
-
-        return logs;
+        LoggerHelper.Warning($"无法解析 Linux 用户数据目录，回退到安装目录：{reason}");
+        return InstallRoot;
     }
 
-    private static string ResolveTempDirectory()
+    private static string? GetLinuxDataHome()
     {
-        var temp = Path.Combine(UserDataRoot, "temp");
-        if (CanUseDirectory(temp))
-            return temp;
+        var xdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        if (!string.IsNullOrEmpty(xdgDataHome) && Path.IsPathFullyQualified(xdgDataHome))
+            return xdgDataHome;
 
-        return temp;
+        var home = Environment.GetEnvironmentVariable("HOME");
+        return !string.IsNullOrEmpty(home) && Path.IsPathFullyQualified(home)
+            ? Path.Combine(home, ".local", "share")
+            : null;
     }
 
-    private static bool CanUseDirectory(string path)
+    private static string? GetInterfacePath()
     {
+        if (File.Exists(InterfaceJsoncPath))
+            return InterfaceJsoncPath;
+        return File.Exists(InterfaceJsonPath) ? InterfaceJsonPath : null;
+    }
+
+    private static string? ReadProjectName(string interfacePath, out string? error)
+    {
+        error = null;
         try
         {
-            Directory.CreateDirectory(path);
-            var probePath = Path.Combine(path, ".write_probe");
-            File.WriteAllText(probePath, DateTime.UtcNow.ToString("O"));
-            File.Delete(probePath);
-            return true;
+            using var reader = new JsonTextReader(File.OpenText(interfacePath))
+            {
+                DateParseHandling = DateParseHandling.None
+            };
+            if (!reader.Read() || reader.TokenType != JsonToken.StartObject)
+            {
+                error = $"解析 {Path.GetFileName(interfacePath)} 失败：根节点不是对象";
+                return null;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonToken.EndObject)
+                    break;
+                if (reader.TokenType != JsonToken.PropertyName)
+                    continue;
+
+                var isName = string.Equals((string?)reader.Value, "name", StringComparison.Ordinal);
+                if (!reader.Read())
+                    break;
+                if (isName)
+                    return reader.TokenType == JsonToken.String ? (string?)reader.Value : DefaultProjectName;
+                if (reader.TokenType is JsonToken.StartObject or JsonToken.StartArray)
+                    reader.Skip();
+            }
+
+            return DefaultProjectName;
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return false;
+            error = $"解析 {Path.GetFileName(interfacePath)} 失败：{ex.Message}";
+            return null;
         }
     }
+
+    private static bool IsValidProjectName(string name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && name is not "." and not ".."
+        && name.Trim().Length == name.Length
+        && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+        && name.IndexOf(Path.DirectorySeparatorChar) < 0
+        && name.IndexOf(Path.AltDirectorySeparatorChar) < 0;
 
     private static void LogInitializationStatus()
     {
@@ -114,6 +157,7 @@ public static class AppPaths
         {
             LoggerHelper.Info($"应用安装目录：{InstallRoot}");
             LoggerHelper.Info($"应用数据目录：{DataRoot}");
+            LoggerHelper.Info($"用户数据目录：{UserDataRoot}");
             LoggerHelper.Info($"是否使用独立数据目录：{IsUsingIndependentDataRoot}");
             LoggerHelper.Info($"配置目录：{ConfigDirectory}");
             LoggerHelper.Info($"是否使用本地配置目录：{IsUsingLocalConfigDirectory}");
