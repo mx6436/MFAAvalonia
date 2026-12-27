@@ -347,9 +347,9 @@ public static partial class VersionChecker
             var bodyContent = releaseData?[from]?.ToString();
             if (!string.IsNullOrWhiteSpace(bodyContent) && bodyContent != "placeholder")
             {
-                var resourceDirectory = AppPaths.ResourceDirectory;
-                Directory.CreateDirectory(resourceDirectory);
-                var filePath = Path.Combine(resourceDirectory, ChangelogViewModel.ReleaseFileName);
+                var cacheDirectory = AppPaths.CacheDirectory;
+                Directory.CreateDirectory(cacheDirectory);
+                var filePath = Path.Combine(cacheDirectory, ChangelogViewModel.ReleaseFileName);
                 File.WriteAllText(filePath, bodyContent);
                 LoggerHelper.Info($"已保存发布说明文件：文件={filePath}，长度={bodyContent.Length}");
             }
@@ -367,9 +367,9 @@ public static partial class VersionChecker
             var bodyContent = releaseData?[from]?.ToString();
             if (!string.IsNullOrWhiteSpace(bodyContent) && bodyContent != "placeholder")
             {
-                var resourceDirectory = AppPaths.ResourceDirectory;
-                Directory.CreateDirectory(resourceDirectory);
-                var filePath = Path.Combine(resourceDirectory, ChangelogViewModel.ChangelogFileName);
+                var cacheDirectory = AppPaths.CacheDirectory;
+                Directory.CreateDirectory(cacheDirectory);
+                var filePath = Path.Combine(cacheDirectory, ChangelogViewModel.ChangelogFileName);
                 File.WriteAllText(filePath, bodyContent);
                 LoggerHelper.Info($"已保存更新日志文件：文件={filePath}，长度={bodyContent.Length}");
                 GlobalConfiguration.SetValue(ConfigurationKeys.DoNotShowChangelogAgain, bool.FalseString);

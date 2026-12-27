@@ -553,7 +553,7 @@ public static partial class VersionChecker
                 foreach (var rfile in Directory.EnumerateFiles(resourcePath, "*", SearchOption.AllDirectories))
                 {
                     var fileName = Path.GetFileName(rfile);
-                    if (fileName.Equals(ChangelogViewModel.ChangelogFileName, StringComparison.OrdinalIgnoreCase) || fileName.Contains("interface.json", StringComparison.OrdinalIgnoreCase))
+                    if (fileName.Contains("interface.json", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     try
@@ -574,7 +574,7 @@ public static partial class VersionChecker
                 foreach (var rfile in Directory.EnumerateFiles(agentPath, "*", SearchOption.AllDirectories))
                 {
                     var fileName = Path.GetFileName(rfile);
-                    if (fileName.Equals(ChangelogViewModel.ChangelogFileName, StringComparison.OrdinalIgnoreCase) || fileName.Contains("interface.json", StringComparison.OrdinalIgnoreCase))
+                    if (fileName.Contains("interface.json", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     try

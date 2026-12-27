@@ -69,13 +69,9 @@ public static partial class FileLogExporter
                 if (saveFile == null)
                     return ExportLogResult.Cancelled;
 
-                // 获取应用程序基目录
-                string baseDirectory = AppPaths.DataRoot;
-
-                // 获取符合条件的日志文件和图片文件
                 var eligibleFiles = await Task.Run(() => options == null
-                    ? GetEligibleFiles(baseDirectory)
-                    : GetEligibleFiles(baseDirectory, options));
+                    ? GetEligibleFiles()
+                    : GetEligibleFiles(options));
 
                 if (!eligibleFiles.Any())
                 {
@@ -290,7 +286,7 @@ public enum ExportImageCategory
 public class FileInfoEx
 {
     public string? FullName { get; set; } // 文件完整路径
-    public string? RelativePath { get; set; } // 相对于应用基目录的路径
+    public string? RelativePath { get; set; } // 相对于导出根目录的路径
     public int LineCount { get; set; } // 行数（仅日志文件有效）
     public bool IsImage { get; set; } // 是否为图片文件
 }

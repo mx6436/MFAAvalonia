@@ -9,16 +9,20 @@ public static class AppPaths
 {
     private const string DefaultProjectName = "MFAAvalonia";
 
+    private static readonly object UserDataRootLock = new();
     private static bool _initialized;
+    private static volatile string? _userDataRoot;
+    private static string? _userDataRootFallbackReason;
 
     public static string InstallRoot => AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     public static string DataRoot { get; private set; } = InstallRoot;
-    public static string UserDataRoot { get; private set; } = InstallRoot;
+    public static string UserDataRoot => GetUserDataRoot();
     public static string ConfigDirectory => Path.Combine(UserDataRoot, "config");
     public static string InstancesDirectory => Path.Combine(ConfigDirectory, "instances");
     public static string ResourceDirectory => Path.Combine(DataRoot, "resource");
     public static string AgentDirectory => Path.Combine(DataRoot, "agent");
     public static string LogsDirectory => Path.Combine(UserDataRoot, "logs");
+    public static string DebugDirectory => Path.Combine(UserDataRoot, "debug");
     public static string TempDirectory => Path.Combine(UserDataRoot, "temp");
     public static string TempResourceDirectory => Path.Combine(TempDirectory, "temp_res");
     public static string TempResourceUpdateDirectory => Path.Combine(TempDirectory, "temp_resource_update");
@@ -26,9 +30,10 @@ public static class AppPaths
     public static string TempMaaFwDirectory => Path.Combine(TempDirectory, "temp_maafw");
     public static string InterfaceJsonPath => Path.Combine(DataRoot, "interface.json");
     public static string InterfaceJsoncPath => Path.Combine(DataRoot, "interface.jsonc");
-    public static string GlobalConfigPath => Path.Combine(Path.GetDirectoryName(ConfigDirectory) ?? InstallRoot, "appsettings.json");
+    public static string GlobalConfigPath => Path.Combine(ConfigDirectory, "appsettings.json");
     public static string ChangesPath => Path.Combine(DataRoot, "changes.json");
     public static string BackupDirectory => Path.Combine(UserDataRoot, "backup");
+    public static string CacheDirectory => Path.Combine(UserDataRoot, "cache");
     public static bool IsUsingIndependentDataRoot => !string.Equals(DataRoot, InstallRoot, StringComparison.OrdinalIgnoreCase);
     public static bool IsUsingLocalConfigDirectory => string.Equals(
         ConfigDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
@@ -41,29 +46,54 @@ public static class AppPaths
             return;
 
         DataRoot = InstallRoot;
-        UserDataRoot = ResolveUserDataRoot();
+        _ = GetUserDataRoot();
+        if (_userDataRootFallbackReason != null)
+            LoggerHelper.Warning($"无法解析 Linux 用户数据目录，回退到安装目录：{_userDataRootFallbackReason}");
 
         Directory.CreateDirectory(ConfigDirectory);
         Directory.CreateDirectory(InstancesDirectory);
         Directory.CreateDirectory(ResourceDirectory);
         Directory.CreateDirectory(AgentDirectory);
         Directory.CreateDirectory(LogsDirectory);
+        Directory.CreateDirectory(DebugDirectory);
         Directory.CreateDirectory(TempDirectory);
         Directory.CreateDirectory(BackupDirectory);
+        Directory.CreateDirectory(CacheDirectory);
 
         LogInitializationStatus();
 
         _initialized = true;
     }
 
-    private static string ResolveUserDataRoot()
+    private static string GetUserDataRoot()
     {
+        var resolved = _userDataRoot;
+        if (resolved != null)
+            return resolved;
+
+        lock (UserDataRootLock)
+        {
+            if (_userDataRoot != null)
+                return _userDataRoot;
+            var root = ResolveUserDataRoot(out var reason);
+            _userDataRootFallbackReason = reason;
+            _userDataRoot = root;
+            return root;
+        }
+    }
+
+    private static string ResolveUserDataRoot(out string? fallbackReason)
+    {
+        fallbackReason = null;
         if (!OperatingSystem.IsLinux())
             return InstallRoot;
 
         var dataHome = GetLinuxDataHome();
         if (dataHome == null)
-            return FallbackUserDataRoot("无法获取有效的 HOME 环境变量");
+        {
+            fallbackReason = "无法获取有效的 HOME 环境变量";
+            return InstallRoot;
+        }
 
         var interfacePath = GetInterfacePath();
         if (interfacePath == null)
@@ -71,17 +101,17 @@ public static class AppPaths
 
         var projectName = ReadProjectName(interfacePath, out var error);
         if (projectName == null)
-            return FallbackUserDataRoot(error!);
+        {
+            fallbackReason = error!;
+            return InstallRoot;
+        }
         if (!IsValidProjectName(projectName))
-            return FallbackUserDataRoot($"{Path.GetFileName(interfacePath)} 的项目名不是有效的目录名");
+        {
+            fallbackReason = $"{Path.GetFileName(interfacePath)} 的项目名不是有效的目录名";
+            return InstallRoot;
+        }
 
         return Path.Combine(dataHome, projectName);
-    }
-
-    private static string FallbackUserDataRoot(string reason)
-    {
-        LoggerHelper.Warning($"无法解析 Linux 用户数据目录，回退到安装目录：{reason}");
-        return InstallRoot;
     }
 
     private static string? GetLinuxDataHome()
@@ -162,6 +192,8 @@ public static class AppPaths
             LoggerHelper.Info($"配置目录：{ConfigDirectory}");
             LoggerHelper.Info($"是否使用本地配置目录：{IsUsingLocalConfigDirectory}");
             LoggerHelper.Info($"日志目录：{LogsDirectory}");
+            LoggerHelper.Info($"调试日志目录：{DebugDirectory}");
+            LoggerHelper.Info($"缓存目录：{CacheDirectory}");
 
             var backupCount = Directory.Exists(DataRoot)
                 ? Directory.EnumerateFiles(DataRoot, "*.backupMFA", SearchOption.AllDirectories).Count()

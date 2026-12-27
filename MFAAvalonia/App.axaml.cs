@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using MFAAvalonia.Configuration;
 using MFAAvalonia.Extensions;
+using MaaFramework.Binding;
 using MFAAvalonia.Extensions.MaaFW;
 using MFAAvalonia.Helper;
 using MFAAvalonia.ViewModels.Other;
@@ -145,6 +146,7 @@ public partial class App : Application
             LoggerHelper.InitializeLogger();
             if (!IsRuntimeMissingMode && !IsTempDirMode)
             {
+                MaaProcessor.Global.SetOption_LogDir(AppPaths.DebugDirectory);
                 MaaProcessor.StartInterfacePreload();
             }
             AppPaths.CleanupObsoleteExecutableBackups(

@@ -73,7 +73,7 @@ public static partial class VersionChecker
     private static object CreateUpdateToastContent(string subject, string latestVersion)
     {
         var summary = subject + LangKeys.NewVersionAvailableLatestVersion.ToLocalization() + latestVersion;
-        var releasePath = Path.Combine(AppPaths.ResourceDirectory, ChangelogViewModel.ReleaseFileName);
+        var releasePath = Path.Combine(AppPaths.CacheDirectory, ChangelogViewModel.ReleaseFileName);
 
         try
         {

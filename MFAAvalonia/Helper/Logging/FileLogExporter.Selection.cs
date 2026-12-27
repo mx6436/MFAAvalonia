@@ -13,19 +13,19 @@ namespace MFAAvalonia.Helper;
 public static partial class FileLogExporter
 {
     // 获取符合条件的文件（日志+图片）
-    private static List<FileInfoEx> GetEligibleFiles(string baseDirectory)
+    private static List<FileInfoEx> GetEligibleFiles()
     {
         var eligibleFiles = new List<FileInfoEx>();
         var twoDaysAgo = DateTime.Now.AddDays(-5); // 日期限制：仅保留两天内的文件
 
         // 1. 获取日志文件（.log 和 .txt）
-        var debugDir = Path.Combine(baseDirectory, "debug");
+        var debugDir = AppPaths.DebugDirectory;
         var logFiles = Directory.Exists(debugDir)
             ? Directory.GetFiles(debugDir, "*.log", SearchOption.AllDirectories)
                 .Where(file => !file.Contains(ExcludedFolder, StringComparison.OrdinalIgnoreCase)) // 排除vision路径
             : [];
 
-        var logsDir = Path.Combine(baseDirectory, "logs");
+        var logsDir = AppPaths.LogsDirectory;
         var txtFiles = Directory.Exists(logsDir)
             ? Directory.GetFiles(logsDir, "*.log", SearchOption.AllDirectories)
             : [];
@@ -51,10 +51,7 @@ public static partial class FileLogExporter
                 if (fileInfo.LastWriteTime < twoDaysAgo)
                     continue;
 
-                // 计算相对路径（相对于应用基目录）
-                var relativePath = (Path.GetDirectoryName(file) ?? string.Empty)
-                    .Replace(baseDirectory, "")
-                    .TrimStart(Path.DirectorySeparatorChar);
+                var relativePath = GetRelativeDirectory(file, AppPaths.UserDataRoot);
 
                 // 判断是否为图片文件
                 var isImage = ImageExtensions.Contains(Path.GetExtension(file).ToLowerInvariant());
@@ -80,12 +77,12 @@ public static partial class FileLogExporter
         return eligibleFiles;
     }
 
-    private static List<FileInfoEx> GetEligibleFiles(string baseDirectory, ExportLogPackageOptions options)
+    private static List<FileInfoEx> GetEligibleFiles(ExportLogPackageOptions options)
     {
         var eligibleFiles = new List<FileInfoEx>();
         var candidateFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var debugDir = Path.Combine(baseDirectory, "debug");
-        var logsDir = Path.Combine(baseDirectory, "logs");
+        var debugDir = AppPaths.DebugDirectory;
+        var logsDir = AppPaths.LogsDirectory;
 
         if (options.IncludeMaaLog)
         {
@@ -107,7 +104,9 @@ public static partial class FileLogExporter
 
         if (options.IncludeCustomLog)
         {
-            foreach (var file in GetCustomLogFiles(baseDirectory))
+            foreach (var file in GetCustomLogFiles(debugDir))
+                candidateFiles.Add(file);
+            foreach (var file in GetCustomLogFiles(AppPaths.DataRoot))
                 candidateFiles.Add(file);
         }
 
@@ -125,7 +124,10 @@ public static partial class FileLogExporter
 
         foreach (var file in candidateFiles)
         {
-            TryAddEligibleFile(eligibleFiles, baseDirectory, file);
+            var relativeRoot = IsUnderRoot(file, debugDir) || IsUnderRoot(file, logsDir)
+                ? AppPaths.UserDataRoot
+                : AppPaths.DataRoot;
+            TryAddEligibleFile(eligibleFiles, relativeRoot, file);
         }
 
         return eligibleFiles;
@@ -239,14 +241,12 @@ public static partial class FileLogExporter
             .Any(segment => segment.Equals(folderName, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static void TryAddEligibleFile(List<FileInfoEx> eligibleFiles, string baseDirectory, string file)
+    private static void TryAddEligibleFile(List<FileInfoEx> eligibleFiles, string relativeRoot, string file)
     {
         try
         {
             var fileInfo = new FileInfo(file);
-            var relativePath = (Path.GetDirectoryName(file) ?? string.Empty)
-                .Replace(baseDirectory, "")
-                .TrimStart(Path.DirectorySeparatorChar);
+            var relativePath = GetRelativeDirectory(file, relativeRoot);
             var isImage = IsImageFile(file);
             var lineCount = isImage ? 0 : CountLines(file);
 
@@ -262,6 +262,22 @@ public static partial class FileLogExporter
         {
             LoggerHelper.Error($"处理文件 {file} 时出错: {ex}");
         }
+    }
+
+    private static string GetRelativeDirectory(string file, string root)
+    {
+        var relative = Path.GetRelativePath(root, file);
+        var directory = Path.GetDirectoryName(relative);
+        return string.IsNullOrEmpty(directory) || directory == "." ? string.Empty : directory;
+    }
+
+    private static bool IsUnderRoot(string path, string root)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        return !Path.IsPathRooted(relative)
+               && relative != ".."
+               && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+               && !relative.StartsWith($"..{Path.AltDirectorySeparatorChar}", StringComparison.Ordinal);
     }
 
     // 计算日志文件行数（图片文件不调用此方法）

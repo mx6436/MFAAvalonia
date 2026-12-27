@@ -293,8 +293,8 @@ public static class ConfigurationManager
     {
         Background = BackgroundDefaults.FromTemplate(new Newtonsoft.Json.Linq.JObject(), AppPaths.DataRoot,
             message => LoggerHelper.Warning(message));
-        var templatePath = Path.Combine(configDir, DefaultConfigTemplateFileName);
-        if (!File.Exists(templatePath))
+        var templatePath = FindDefaultConfigTemplate(configDir);
+        if (templatePath == null)
             return;
 
         var template = JsonHelper.LoadJson<Newtonsoft.Json.Linq.JObject?>(templatePath, null);
@@ -356,6 +356,16 @@ public static class ConfigurationManager
         {
             LoggerHelper.Error($"临时预设配置转换失败：{DefaultConfigTemplateFileName}", ex);
         }
+    }
+
+    private static string? FindDefaultConfigTemplate(string configDir)
+    {
+        var userTemplate = Path.Combine(configDir, DefaultConfigTemplateFileName);
+        if (File.Exists(userTemplate))
+            return userTemplate;
+
+        var shippedTemplate = Path.Combine(AppPaths.DataRoot, "config", DefaultConfigTemplateFileName);
+        return File.Exists(shippedTemplate) ? shippedTemplate : null;
     }
 
     public static void SaveConfiguration(string configName)

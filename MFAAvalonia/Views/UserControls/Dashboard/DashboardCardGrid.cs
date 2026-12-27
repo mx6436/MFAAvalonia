@@ -1160,23 +1160,21 @@ public sealed class DashboardCardGrid : Panel
         return Convert.ToHexString(hash);
     }
 
+    private static string GetUserLayoutPath() =>
+        Path.Combine(AppPaths.ConfigDirectory, "mfa_layout.json");
+
     private bool TryGetResourceLayoutPath(out string layoutPath, bool forWrite)
     {
         layoutPath = string.Empty;
 
-        var resourceRoot = MaaProcessor.Resource;
-
         if (forWrite)
         {
-            if (!Directory.Exists(resourceRoot))
-            {
-                Directory.CreateDirectory(resourceRoot);
-            }
-
-            layoutPath = Path.Combine(resourceRoot, "mfa_layout.json");
+            Directory.CreateDirectory(AppPaths.ConfigDirectory);
+            layoutPath = GetUserLayoutPath();
             return true;
         }
 
+        var resourceRoot = MaaProcessor.Resource;
         if (Directory.Exists(resourceRoot))
         {
             var candidate = Directory
@@ -1189,6 +1187,13 @@ public sealed class DashboardCardGrid : Panel
                 layoutPath = candidate;
                 return true;
             }
+        }
+
+        var userLayoutPath = GetUserLayoutPath();
+        if (File.Exists(userLayoutPath))
+        {
+            layoutPath = userLayoutPath;
+            return true;
         }
 
         return false;

@@ -20,12 +20,14 @@ public static class PendingUpdateDeletionHelper
         public string RelativePath { get; set; } = string.Empty;
     }
 
-    private static string CachePath => Path.Combine(AppPaths.InstallRoot, CacheFileName);
+    private static string CachePath => Path.Combine(AppPaths.UserDataRoot, CacheFileName);
 
     public static void EnqueueDirectory(string relativePath)
     {
         var normalizedPath = NormalizeRelativePath(relativePath);
-        var root = IsDataRootRelativePath(normalizedPath) ? "data" : "install";
+        var root = IsUserDataRootRelativePath(normalizedPath)
+            ? "user"
+            : IsDataRootRelativePath(normalizedPath) ? "data" : "install";
 
         lock (SyncRoot)
         {
@@ -112,11 +114,13 @@ public static class PendingUpdateDeletionHelper
 
     private static string ResolveSafePath(PendingDeletionEntry entry)
     {
-        var baseDirectory = entry.Root.Equals("data", StringComparison.OrdinalIgnoreCase)
-            ? AppPaths.DataRoot
-            : entry.Root.Equals("install", StringComparison.OrdinalIgnoreCase)
-                ? AppPaths.InstallRoot
-                : throw new InvalidDataException($"未知的待删除目录根类型：{entry.Root}");
+        var baseDirectory = entry.Root.Equals("user", StringComparison.OrdinalIgnoreCase)
+            ? AppPaths.UserDataRoot
+            : entry.Root.Equals("data", StringComparison.OrdinalIgnoreCase)
+                ? AppPaths.DataRoot
+                : entry.Root.Equals("install", StringComparison.OrdinalIgnoreCase)
+                    ? AppPaths.InstallRoot
+                    : throw new InvalidDataException($"未知的待删除目录根类型：{entry.Root}");
         var normalizedBase = Path.GetFullPath(baseDirectory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
@@ -134,12 +138,17 @@ public static class PendingUpdateDeletionHelper
             .TrimStart(Path.DirectorySeparatorChar);
     }
 
+    private static bool IsUserDataRootRelativePath(string relativePath)
+    {
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+        return normalized.StartsWith("backup/", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsDataRootRelativePath(string relativePath)
     {
         var normalized = relativePath.Replace('\\', '/').TrimStart('/');
         return normalized.StartsWith("resource/", StringComparison.OrdinalIgnoreCase)
-               || normalized.StartsWith("agent/", StringComparison.OrdinalIgnoreCase)
-               || normalized.StartsWith("backup/", StringComparison.OrdinalIgnoreCase);
+               || normalized.StartsWith("agent/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static int GetPathDepth(string path) => path.Count(c => c == '/' || c == '\\');

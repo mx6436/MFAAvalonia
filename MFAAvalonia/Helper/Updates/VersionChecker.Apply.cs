@@ -377,7 +377,8 @@ public static partial class VersionChecker
             })
             .Where(item =>
             {
-                var isDataFile = IsDataRootRelativePath(item.RelativePath);
+                var isDataFile = IsDataRootRelativePath(item.RelativePath)
+                                 || IsUserDataRootRelativePath(item.RelativePath);
                 return (copyDataFiles && isDataFile) || (copyInstallFiles && !isDataFile);
             })
             .ToList();
@@ -398,10 +399,7 @@ public static partial class VersionChecker
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var isDataFile = IsDataRootRelativePath(item.RelativePath);
-            var targetRoot = isDataFile
-                ? AppPaths.DataRoot
-                : installTargetRootOverride ?? AppPaths.InstallRoot;
+            var targetRoot = GetUpdateTargetRoot(item.RelativePath, installTargetRootOverride);
             var targetFile = Path.Combine(targetRoot, item.RelativePath);
             var currentProcessPath = Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
             if (skipRunningExecutable
@@ -1024,13 +1022,30 @@ public static partial class VersionChecker
         var fileName = Path.GetFileName(normalized);
 
         if (normalized.StartsWith("resource/", StringComparison.OrdinalIgnoreCase)
-            || normalized.StartsWith("agent/", StringComparison.OrdinalIgnoreCase)
-            || normalized.StartsWith("backup/", StringComparison.OrdinalIgnoreCase))
+            || normalized.StartsWith("agent/", StringComparison.OrdinalIgnoreCase))
             return true;
 
         return fileName.Equals("interface.json", StringComparison.OrdinalIgnoreCase)
                || fileName.Equals("interface.jsonc", StringComparison.OrdinalIgnoreCase)
                || fileName.Equals("changes.json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsUserDataRootRelativePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return false;
+
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+        return normalized.StartsWith("backup/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetUpdateTargetRoot(string relativePath, string? installTargetRootOverride = null)
+    {
+        if (IsUserDataRootRelativePath(relativePath))
+            return AppPaths.UserDataRoot;
+        return IsDataRootRelativePath(relativePath)
+            ? AppPaths.DataRoot
+            : installTargetRootOverride ?? AppPaths.InstallRoot;
     }
 
     private static bool IsCoreApplicationFile(string relativePath)
@@ -1353,8 +1368,7 @@ public static partial class VersionChecker
 
     private static bool TryGetSafeUpdateTargetPath(string relativePath, out string fullPath)
     {
-        var baseDirectory = IsDataRootRelativePath(relativePath) ? AppPaths.DataRoot : AppPaths.InstallRoot;
-        return TryGetSafeUpdateTargetPath(baseDirectory, relativePath, out fullPath);
+        return TryGetSafeUpdateTargetPath(GetUpdateTargetRoot(relativePath), relativePath, out fullPath);
     }
 
     /// <summary>

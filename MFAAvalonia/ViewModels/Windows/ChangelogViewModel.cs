@@ -32,8 +32,8 @@ public partial class ChangelogViewModel : ViewModelBase
         };
         try
         {
-            var resourcePath = AppPaths.ResourceDirectory;
-            var mdPath = Path.Combine(resourcePath, ReleaseFileName);
+            var cachePath = AppPaths.CacheDirectory;
+            var mdPath = Path.Combine(cachePath, ReleaseFileName);
 
             
             if (File.Exists(mdPath))
@@ -74,8 +74,8 @@ public partial class ChangelogViewModel : ViewModelBase
         if (viewModel.DoNotRemindThisChangelogAgain) return false;
         try
         {
-            var resourcePath = AppPaths.ResourceDirectory;
-            var mdPath = Path.Combine(resourcePath, ChangelogFileName);
+            var cachePath = AppPaths.CacheDirectory;
+            var mdPath = Path.Combine(cachePath, ChangelogFileName);
 
             if (File.Exists(mdPath))
             {

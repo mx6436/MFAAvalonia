@@ -14,7 +14,7 @@ public sealed class StartupDiagnostics : IDisposable
     private int finished;
 
     public static StartupDiagnostics Start() =>
-        Start(Path.Combine(AppContext.BaseDirectory, "logs"), TimeSpan.FromSeconds(30));
+        Start(AppPaths.LogsDirectory, TimeSpan.FromSeconds(30));
 
     internal static StartupDiagnostics Start(string directory, TimeSpan timeout)
     {

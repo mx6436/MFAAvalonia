@@ -7,14 +7,14 @@ It also describes the read/write rules and a small tip for resource developers.
 
 ## Location
 
-MFA searches the `resource` folder and **recursively** loads the first `mfa_layout.json`.
+MFA first searches the `resource` folder **recursively** and loads the first `mfa_layout.json`; if none is found, it reads `config/mfa_layout.json` from the user config directory.
 
 Recommended locations:
-- `resource/mfa_layout.json`
-- or `resource/base/mfa_layout.json`
+- Shipped with a resource package: `resource/mfa_layout.json` or `resource/base/mfa_layout.json`
+- User config directory: `config/mfa_layout.json` (under the user data root when a separate data directory is used on Linux)
 
 Write rule:
-- When MFA generates a layout file, it always writes to `resource/mfa_layout.json`.
+- When MFA generates a layout file, it writes to `config/mfa_layout.json` in the user config directory.
 
 ---
 

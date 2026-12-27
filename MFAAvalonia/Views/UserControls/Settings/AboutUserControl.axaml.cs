@@ -77,8 +77,7 @@ public partial class AboutUserControl : UserControl
             return;
         }
 
-        var baseDirectory = AppPaths.DataRoot;
-        var debugDirectory = Path.Combine(baseDirectory, "debug");
+        var debugDirectory = AppPaths.DebugDirectory;
         var logsDirectory = AppPaths.LogsDirectory;
 
         try

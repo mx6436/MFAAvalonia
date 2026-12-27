@@ -110,7 +110,7 @@ public static class TelemetryService
 
     public static void InitializeBootstrapFromInterface(string dataRoot)
     {
-        if (!IsBootstrapTelemetryEnabled(dataRoot))
+        if (!IsBootstrapTelemetryEnabled())
             return;
 
         var bootstrapConfig = TryReadBootstrapTelemetryConfig(dataRoot);
@@ -402,11 +402,11 @@ public static class TelemetryService
         && uri.Scheme == Uri.UriSchemeHttps
         && uri.Host.Contains(".ingest.", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsBootstrapTelemetryEnabled(string dataRoot)
+    private static bool IsBootstrapTelemetryEnabled()
     {
         try
         {
-            var path = Path.Combine(dataRoot, "appsettings.json");
+            var path = AppPaths.GlobalConfigPath;
             if (!File.Exists(path))
                 return true;
 

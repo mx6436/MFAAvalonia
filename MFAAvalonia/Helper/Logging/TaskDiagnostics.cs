@@ -584,11 +584,11 @@ internal static class TaskDiagnostics
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pending = new Stack<(string Root, string Directory, int Depth)>();
-        var dataRoot = Path.GetFullPath(AppPaths.DataRoot);
-        foreach (var root in new[] { AppPaths.LogsDirectory, Path.Combine(AppPaths.DataRoot, "debug") })
+        var userDataRoot = Path.GetFullPath(AppPaths.UserDataRoot);
+        foreach (var root in new[] { AppPaths.LogsDirectory, AppPaths.DebugDirectory })
         {
             var fullRoot = Path.GetFullPath(root);
-            if (!Directory.Exists(fullRoot) || !IsInsideRoot(dataRoot, fullRoot)) continue;
+            if (!Directory.Exists(fullRoot) || !IsInsideRoot(userDataRoot, fullRoot)) continue;
             try
             {
                 if ((File.GetAttributes(fullRoot) & FileAttributes.ReparsePoint) != 0)
@@ -669,9 +669,9 @@ internal static class TaskDiagnostics
 
                     var fullPath = Path.GetFullPath(path);
                     if (!IsInsideRoot(root, fullPath) || !seen.Add(fullPath)) continue;
-                    if (!IsInsideRoot(dataRoot, fullPath))
+                    if (!IsInsideRoot(userDataRoot, fullPath))
                     {
-                        AddWarning(warnings, "discovery_outside_data_root_skipped");
+                        AddWarning(warnings, "discovery_outside_user_data_root_skipped");
                         continue;
                     }
                     var relative = Relative(fullPath);
@@ -743,7 +743,7 @@ internal static class TaskDiagnostics
     }
 
     private static string Relative(string path) =>
-        Path.GetRelativePath(AppPaths.DataRoot, path).Replace('\\', '/');
+        Path.GetRelativePath(AppPaths.UserDataRoot, path).Replace('\\', '/');
 
     private static bool IsLog(string path) =>
         path.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
