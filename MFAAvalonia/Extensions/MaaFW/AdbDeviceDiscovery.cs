@@ -44,7 +44,7 @@ public static class AdbDeviceDiscovery
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
             startInfo.ArgumentList.Add(Assembly.GetEntryAssembly()!.Location);
         startInfo.ArgumentList.Add(WorkerArgument);
-        startInfo.ArgumentList.Add(AppPaths.DataRoot);
+        startInfo.ArgumentList.Add(AppPaths.UserDataRoot);
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("无法启动 ADB 扫描进程。");
@@ -87,11 +87,11 @@ public static class AdbDeviceDiscovery
         return null;
     }
 
-    public static void RunWorker(string dataRoot)
+    public static void RunWorker(string userDataRoot)
     {
         try
         {
-            var toolkit = new MaaToolkit(true, dataRoot);
+            var toolkit = new MaaToolkit(true, userDataRoot);
             var devices = toolkit.AdbDevice.Find().ToList();
             Console.WriteLine();
             Console.WriteLine(ResultPrefix + AdbDeviceWire.Serialize(devices));

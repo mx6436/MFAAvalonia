@@ -33,10 +33,10 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args is [AdbDeviceDiscovery.WorkerArgument, var dataRoot])
+        if (args is [AdbDeviceDiscovery.WorkerArgument, var userDataRoot])
         {
             ConfigureNativeLibraries();
-            AdbDeviceDiscovery.RunWorker(dataRoot);
+            AdbDeviceDiscovery.RunWorker(userDataRoot);
             return;
         }
 
