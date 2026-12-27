@@ -28,7 +28,7 @@ public static class AppPaths
     public static string InterfaceJsoncPath => Path.Combine(DataRoot, "interface.jsonc");
     public static string GlobalConfigPath => Path.Combine(Path.GetDirectoryName(ConfigDirectory) ?? InstallRoot, "appsettings.json");
     public static string ChangesPath => Path.Combine(DataRoot, "changes.json");
-    public static string BackupDirectory => Path.Combine(DataRoot, "backup");
+    public static string BackupDirectory => Path.Combine(UserDataRoot, "backup");
     public static bool IsUsingIndependentDataRoot => !string.Equals(DataRoot, InstallRoot, StringComparison.OrdinalIgnoreCase);
     public static bool IsUsingLocalConfigDirectory => string.Equals(
         ConfigDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
