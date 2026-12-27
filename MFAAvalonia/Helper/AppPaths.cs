@@ -13,17 +13,18 @@ public static class AppPaths
 
     public static string InstallRoot => AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     public static string DataRoot { get; private set; } = InstallRoot;
+    public static string UserDataRoot { get; private set; } = InstallRoot;
     public static string ConfigDirectory => string.IsNullOrWhiteSpace(_configDirectory)
-        ? Path.Combine(InstallRoot, "config")
+        ? Path.Combine(UserDataRoot, "config")
         : _configDirectory;
     public static string InstancesDirectory => Path.Combine(ConfigDirectory, "instances");
     public static string ResourceDirectory => Path.Combine(DataRoot, "resource");
     public static string AgentDirectory => Path.Combine(DataRoot, "agent");
     public static string LogsDirectory => string.IsNullOrWhiteSpace(_logsDirectory)
-        ? Path.Combine(InstallRoot, "logs")
+        ? Path.Combine(UserDataRoot, "logs")
         : _logsDirectory;
     public static string TempDirectory => string.IsNullOrWhiteSpace(_tempDirectory)
-        ? Path.Combine(InstallRoot, "temp")
+        ? Path.Combine(UserDataRoot, "temp")
         : _tempDirectory;
     public static string TempResourceDirectory => Path.Combine(TempDirectory, "temp_res");
     public static string TempResourceUpdateDirectory => Path.Combine(TempDirectory, "temp_resource_update");
@@ -46,6 +47,7 @@ public static class AppPaths
             return;
 
         DataRoot = InstallRoot;
+        UserDataRoot = InstallRoot;
         _configDirectory = ResolveConfigDirectory();
         _logsDirectory = ResolveLogsDirectory();
         _tempDirectory = ResolveTempDirectory();
@@ -65,29 +67,29 @@ public static class AppPaths
 
     private static string ResolveConfigDirectory()
     {
-        var installConfig = Path.Combine(InstallRoot, "config");
-        if (CanUseDirectory(installConfig))
-            return installConfig;
+        var config = Path.Combine(UserDataRoot, "config");
+        if (CanUseDirectory(config))
+            return config;
 
-        return installConfig;
+        return config;
     }
 
     private static string ResolveLogsDirectory()
     {
-        var installLogs = Path.Combine(InstallRoot, "logs");
-        if (CanUseDirectory(installLogs))
-            return installLogs;
+        var logs = Path.Combine(UserDataRoot, "logs");
+        if (CanUseDirectory(logs))
+            return logs;
 
-        return installLogs;
+        return logs;
     }
 
     private static string ResolveTempDirectory()
     {
-        var installTemp = Path.Combine(InstallRoot, "temp");
-        if (CanUseDirectory(installTemp))
-            return installTemp;
+        var temp = Path.Combine(UserDataRoot, "temp");
+        if (CanUseDirectory(temp))
+            return temp;
 
-        return installTemp;
+        return temp;
     }
 
     private static bool CanUseDirectory(string path)

@@ -480,7 +480,7 @@ public static class AgentHelper
     internal static void ApplyPiEnvironmentVariables(ProcessStartInfo startInfo, MaaProcessor processor)
     {
         SetEnvironmentVariable(startInfo, "PI_INTERFACE_VERSION", PiInterfaceVersion);
-        SetEnvironmentVariable(startInfo, "PI_USER_DATA_DIR", Path.GetFullPath(AppPaths.DataRoot));
+        SetEnvironmentVariable(startInfo, "PI_USER_DATA_DIR", Path.GetFullPath(AppPaths.UserDataRoot));
         SetEnvironmentVariable(startInfo, "PI_CLIENT_NAME", PiClientName);
         SetEnvironmentVariable(startInfo, "PI_CLIENT_VERSION", RootViewModel.Version);
         SetEnvironmentVariable(startInfo, "PI_CLIENT_LANGUAGE", NormalizePiLanguageCode(LanguageHelper.CurrentLanguage));
