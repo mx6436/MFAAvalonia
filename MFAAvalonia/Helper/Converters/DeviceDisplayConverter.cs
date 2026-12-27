@@ -41,6 +41,12 @@ public class DeviceDisplayConverter : MarkupExtension, IValueConverter
         {
             return wlRootsSocket.SocketPath;
         }
+        if (value is GamescopeInstanceInfo gamescope)
+        {
+            return string.Equals(parameter as string, DropdownMode, StringComparison.Ordinal)
+                ? $"{gamescope} (PipeWire 节点 {gamescope.PipeWireNodeId})"
+                : gamescope.ToString();
+        }
         if (value is EmptyDevicePlaceholder placeholder)
         {
             return string.Equals(parameter as string, DropdownMode, StringComparison.Ordinal)

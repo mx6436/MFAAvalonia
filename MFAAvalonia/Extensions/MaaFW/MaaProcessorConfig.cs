@@ -11,6 +11,7 @@ public class MaaFWConfiguration
     public DesktopWindowCoreConfig DesktopWindow { get; set; } = new();
     public MacOSWindowCoreConfig MacOSWindow { get; set; } = new();
     public WlRootsCoreConfig WlRoots { get; set; } = new();
+    public LinuxCoreConfig Linux { get; set; } = new();
     public GamepadCoreConfig Gamepad { get; set; } = new();
 
     public PlayCoverCoreConfig PlayCover { get; set; } = new();
@@ -97,4 +98,12 @@ public class WlRootsCoreConfig
     public bool UseWin32VirtualKeyCodes { get; set; }
     public LinkOption Link { get; set; } = LinkOption.Start;
     public CheckStatusOption Check { get; set; } = CheckStatusOption.ThrowIfNotSucceeded;
+}
+
+public class LinuxCoreConfig
+{
+    public string SocketPath { get; set; } = string.Empty;
+    public int GamescopeDisplayNo { get; set; } = -1;
+    public uint PipeWireNodeId { get; set; }
+    public string EisSocketPath { get; set; } = string.Empty;
 }

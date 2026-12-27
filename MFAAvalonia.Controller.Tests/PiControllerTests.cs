@@ -52,6 +52,35 @@ public class PiControllerTests
         Assert.DoesNotContain("/run/test", JsonConvert.SerializeObject(linux));
     }
 
+    [Fact]
+    public void GamescopePipeWireLibeiUsesSelectedInstance()
+    {
+        var linux = JsonConvert.DeserializeObject<PiDefinition>("""
+            {"type":"Linux","linux":{"screencap":"PipeWire","input":"Libei"}}
+            """)!;
+        Assert.True(linux.SupportsHost("linux"));
+        Assert.True(linux.RequiresTarget);
+        var config = linux.Linux!.CreateConfig(null, 42, "/run/user/1000/gamescope-0-ei");
+        Assert.Equal(4UL, (ulong)config["screencap_method"]!);
+        Assert.Equal(4UL, (ulong)config["input_method"]!);
+        Assert.Equal(42UL, (ulong)config["pw_node_id"]!);
+        Assert.Equal("/run/user/1000/gamescope-0-ei", (string?)config["eis_socket_path"]);
+        Assert.Null(config["wlr_socket_path"]);
+        Assert.Throws<InvalidDataException>(() => linux.Linux!.CreateConfig(null, 0, "/run/user/1000/gamescope-0-ei"));
+        Assert.Throws<InvalidDataException>(() => linux.Linux!.CreateConfig(null, 42, ""));
+    }
+
+    [Fact]
+    public void GamescopePortalIsUnsupported()
+    {
+        var linux = JsonConvert.DeserializeObject<PiDefinition>("""
+            {"type":"Linux","linux":{"screencap":"PipeWire","pipewire_source":"Portal","input":"UInput"}}
+            """)!;
+        Assert.False(linux.SupportsHost("linux"));
+        Assert.False(linux.RequiresTarget);
+        Assert.Throws<NotSupportedException>(() => linux.Linux!.CreateConfig("/run/test", 42));
+    }
+
     [Theory]
     [InlineData("Tasker.Task.Cancelled", "{}", 0)]
     [InlineData("Tasker.Task.Cancelled", "{task_id:23}", 23)]
